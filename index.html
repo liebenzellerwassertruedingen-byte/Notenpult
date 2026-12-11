@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Notenpult</title>
+<meta name="claude:search" content="Notenpult ist eine Noten- und Akkordblatt-App fürs iPad für Lobpreisbands. Man lädt den Ablauf eines Gottesdienstes, blättert mit Tippen, Wischen oder Fußpedal durch die Lieder und schreibt mit Stift oder Finger Notizen direkt aufs Liedblatt. Dunkle Bühnenansicht, ähnlich einer Setlist-App.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Notenpult">
+<meta name="theme-color" content="#14161a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+/* VOICE: ruhig, bühnentauglich, nichts lenkt vom Spielen ab
+   IDEA: ein Notenpult im Halbdunkel; das Blatt ist hell, alles drumherum tritt zurück
+   PICTURE: das Liedblatt selbst, randlos und groß
+   COLOUR and TYPE: Pultschwarz #14161a, Papier #fbfaf6, Akzent Signalorange #ff7a1a; Figtree
+   LAYOUT: schmale Leiste oben, Blatt füllt den Rest, Ablauf als Schublade links */
+:root{--bg:#14161a;--bg2:#1d2026;--bg3:#272b33;--ink:#eceef2;--mute:#9aa1ad;--acc:#ff7a1a;--paper:#fbfaf6;--line:#323741;
+  --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 "Figtree",system-ui,-apple-system,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button,input,select{font:inherit;color:inherit}
+button{min-height:44px;border:0;border-radius:10px;background:var(--bg3);padding:0 16px;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.pri{background:var(--acc);color:#1a0d00;font-weight:700}
+button.ghost{background:transparent}
+button:disabled{opacity:.45}
+input,select{min-height:44px;width:100%;border:1px solid var(--line);border-radius:10px;background:var(--bg2);padding:0 12px;font-size:16px;-webkit-user-select:text;user-select:text}
+label{display:block;font-size:14px;color:var(--mute);margin:14px 0 6px}
+.hide{display:none!important}
+/* Startseiten */
+.screen{position:fixed;inset:0;overflow-y:auto;padding:calc(var(--st) + 28px) calc(var(--sr) + max(5vw,18px)) calc(var(--sb) + 40px) calc(var(--sl) + max(5vw,18px))}
+.wrap{max-width:860px;margin:0 auto}
+h1{font-size:40px;line-height:1.05;margin:0 0 6px;font-weight:800;letter-spacing:-.01em}
+h2{font-size:22px;margin:30px 0 12px}
+.sub{color:var(--mute);margin:0 0 22px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:14px}
+.card{background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:18px;text-align:left;display:flex;flex-direction:column;gap:6px;min-height:120px}
+.card b{font-size:18px}
+.card span{color:var(--mute);font-size:15px}
+.list{display:flex;flex-direction:column;gap:8px}
+.row{display:flex;align-items:center;gap:12px;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;text-align:left;min-height:60px;width:100%}
+.row .t{flex:1}
+.row .t b{display:block}
+.row .t small{color:var(--mute)}
+.when{font-variant-numeric:tabular-nums;color:var(--acc);font-weight:700;white-space:nowrap;width:6.5em}
+.msg{background:var(--bg2);border-left:4px solid var(--acc);border-radius:8px;padding:12px 14px;margin:14px 0;white-space:pre-wrap;font-size:15px}
+.msg.err{border-color:#ff4d4d}
+.btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.back{margin-bottom:18px}
+.hint{font-size:14px;color:var(--mute)}
+details{margin-top:18px;color:var(--mute);font-size:15px}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+/* Pult */
+#pult{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column}
+#bar{display:flex;align-items:center;gap:6px;padding:calc(var(--st) + 4px) calc(var(--sr) + 8px) 4px calc(var(--sl) + 8px);background:var(--bg);border-bottom:1px solid var(--line);z-index:5;transition:margin-top .2s}
+#pult.full #bar{margin-top:calc(-60px - var(--st))}
+#bar .info{flex:1;text-align:center;line-height:1.2;overflow:hidden}
+#bar .info b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:17px}
+#bar .info small{color:var(--mute);font-variant-numeric:tabular-nums}
+.ib{min-width:48px;padding:0 10px;background:transparent;font-size:15px}
+.ib.on{background:var(--acc);color:#1a0d00}
+#stage{flex:1;position:relative;overflow:hidden;touch-action:none}
+.page{position:absolute;background:var(--paper);box-shadow:0 4px 30px #0008;overflow:hidden}
+.page>canvas,.page>img,.page>.chord{position:absolute;inset:0;width:100%;height:100%}
+.page>img{object-fit:contain}
+.page canvas.ink{z-index:2}
+.chord{color:#16181c;padding:3.5% 4%;overflow:hidden;font-family:"Figtree",system-ui,sans-serif}
+.chord h3{margin:0;font-size:1.5em;line-height:1.1}
+.chord .meta{color:#666;font-size:.8em;margin-bottom:.6em}
+.chord .body{column-gap:2.2em;column-rule:1px solid #ddd}
+.chord .sec{break-inside:avoid;margin:0 0 .7em}
+.chord .lbl{font-weight:700;color:#b34700;font-size:.8em;text-transform:none}
+.chord .ln{white-space:pre-wrap;width:max-content;max-width:100%;line-height:1.15;margin:.15em 0}
+.chord .seg{display:inline-block;vertical-align:bottom;white-space:pre}
+.chord .ch{display:block;color:#c24e00;font-weight:700;font-size:.85em;min-height:1.1em}
+.chord .chorus{border-left:3px solid #ff7a1a;padding-left:.6em}
+.chord .hy .ly{display:inline-flex;width:100%}.chord .hy .ly::after{content:'-';margin:0 auto;color:#999}
+.chord .cm{font-style:italic;color:#555;background:#eee;display:inline-block;padding:0 .4em;border-radius:4px}
+#next{position:absolute;right:calc(var(--sr) + 12px);bottom:calc(var(--sb) + 10px);background:#000c;color:#fff;border-radius:10px;padding:6px 12px;font-size:15px;z-index:4;pointer-events:none}
+#flash{position:absolute;top:50%;width:70px;height:70px;margin-top:-35px;border-radius:50%;background:#ff7a1a55;z-index:4;pointer-events:none;opacity:0;transition:opacity .25s}
+#tools{position:absolute;left:50%;transform:translateX(-50%);top:10px;display:flex;gap:6px;align-items:center;background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:6px;z-index:6;box-shadow:0 6px 24px #0009;flex-wrap:wrap;justify-content:center;max-width:calc(100% - 20px)}
+.sw{width:36px;height:36px;min-height:36px;border-radius:50%;padding:0;border:3px solid transparent}
+.sw.on{border-color:#fff}
+.tb.on{background:var(--acc);color:#1a0d00}
+#drawer{position:fixed;top:0;bottom:0;left:0;width:min(380px,88vw);background:var(--bg2);border-right:1px solid var(--line);z-index:20;transform:translateX(-102%);transition:transform .22s;display:flex;flex-direction:column;padding:calc(var(--st) + 14px) 14px calc(var(--sb) + 14px) calc(var(--sl) + 14px)}
+#drawer.open{transform:none}
+#drawer h2{margin:0 0 4px}
+#dlist{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:6px;margin-top:12px}
+.sg{display:flex;gap:10px;align-items:flex-start;padding:10px;border-radius:10px;background:var(--bg3);text-align:left;width:100%;min-height:56px}
+.sg.cur{outline:2px solid var(--acc)}
+.sg .n{font-variant-numeric:tabular-nums;color:var(--acc);font-weight:800;width:1.6em;text-align:right}
+.sg small{display:block;color:var(--mute)}
+.sg select{margin-top:6px;min-height:36px;font-size:14px}
+#scrim{position:fixed;inset:0;background:#0007;z-index:19}
+#modal{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#0009;z-index:40;padding:20px}
+#modal .box{background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:20px;max-width:460px;width:100%}
+#modal p{white-space:pre-wrap}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+
+<!-- Start -->
+<section id="home" class="screen"><div class="wrap">
+  <h1>Notenpult</h1>
+  <p class="sub">Lieder aus dem Gottesdienst-Ablauf laden, blättern und Notizen machen.</p>
+  <div class="cards">
+    <button class="card" id="goCt"><b>Ablauf aus ChurchTools</b><span id="ctState">Gottesdienst wählen und Lieder laden</span></button>
+    <button class="card" id="goLocal"><b>Eigene Dateien</b><span>PDFs, Bilder oder ChordPro-Dateien vom iPad als Ablauf öffnen</span></button>
+    <button class="card" id="goDemo"><b>Ausprobieren</b><span>Beispiel-Ablauf mit drei freien Liedern</span></button>
+  </div>
+  <h2>Zuletzt geladen</h2>
+  <div class="list" id="recent"></div>
+  <p class="hint" id="recentEmpty">Noch nichts geladen. Geladene Abläufe bleiben auf dem iPad gespeichert und funktionieren auch ohne WLAN.</p>
+  <input type="file" id="fileIn" class="hide" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.cho,.chopro,.chordpro,.crd,.txt,application/pdf,image/*,text/plain">
+</div></section>
+
+<!-- ChurchTools -->
+<section id="ct" class="screen hide"><div class="wrap">
+  <button class="ghost back" data-home>‹ Zurück</button>
+  <h1>ChurchTools</h1>
+  <div id="ctSetup">
+    <p class="sub">Einmal einrichten, danach merkt sich das iPad die Verbindung.</p>
+    <label for="ctUrl">Adresse eurer ChurchTools-Seite</label>
+    <input id="ctUrl" type="url" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="https://eure-gemeinde.church.tools">
+    <label for="ctUser">Benutzername oder E-Mail</label>
+    <input id="ctUser" autocapitalize="off" autocorrect="off" autocomplete="username">
+    <label for="ctPass">Passwort</label>
+    <input id="ctPass" type="password" autocomplete="current-password">
+    <div class="btns"><button class="pri" id="ctLogin">Anmelden</button></div>
+    <details><summary>Stattdessen mit Login-Token verbinden</summary>
+      <p>Ein Login-Token ist ein Schlüssel für einen ChurchTools-Benutzer. Er wird nur auf diesem iPad gespeichert.</p>
+      <label for="ctToken">Login-Token</label>
+      <input id="ctToken" type="password" autocapitalize="off" autocorrect="off">
+      <div class="btns"><button id="ctTokenBtn">Mit Token verbinden</button></div>
+    </details>
+  </div>
+  <div id="ctEvents" class="hide">
+    <p class="sub" id="ctWho"></p>
+    <div class="btns" style="margin:0 0 10px"><button id="ctPrev">‹ Früher</button><button id="ctNext">Später ›</button><button class="ghost" id="ctLogout">Abmelden</button></div>
+    <div class="list" id="evList"></div>
+  </div>
+  <div id="ctMsg"></div>
+</div></section>
+
+<!-- Pult -->
+<section id="pult" class="hide">
+  <div id="bar">
+    <button class="ib" id="bHome" aria-label="Zur Startseite">⌂</button>
+    <button class="ib" id="bList" aria-label="Ablauf zeigen">☰ Ablauf</button>
+    <div class="info"><b id="iTitle"></b><small id="iPos"></small></div>
+    <button class="ib" id="bPen" aria-label="Notizen">✎ Notiz</button>
+    <button class="ib" id="bFull" aria-label="Leiste ausblenden">⤢</button>
+  </div>
+  <div id="stage">
+    <div id="tools" class="hide">
+      <button class="tb on" data-tool="pen">Stift</button>
+      <button class="tb" data-tool="hl">Marker</button>
+      <button class="tb" data-tool="er">Radierer</button>
+      <button class="sw on" data-c="#e0262b" style="background:#e0262b" aria-label="Rot"></button>
+      <button class="sw" data-c="#1d5fd6" style="background:#1d5fd6" aria-label="Blau"></button>
+      <button class="sw" data-c="#111" style="background:#111" aria-label="Schwarz"></button>
+      <button class="sw" data-c="#1a9b4b" style="background:#1a9b4b" aria-label="Grün"></button>
+      <button class="tb" id="tUndo">↶ Rückgängig</button>
+      <button class="tb" id="tClear">Seite leeren</button>
+      <button class="tb pri" id="tDone">Fertig</button>
+    </div>
+    <div id="flash"></div>
+    <div id="next" class="hide"></div>
+  </div>
+</section>
+<div id="scrim" class="hide"></div>
+<aside id="drawer" aria-label="Ablauf">
+  <h2 id="dTitle">Ablauf</h2>
+  <small class="hint" id="dSub"></small>
+  <div id="dlist"></div>
+  <div class="btns"><button id="dClose">Schließen</button><button class="ghost" id="dReload">Neu laden</button></div>
+</aside>
+<div id="modal" class="hide"><div class="box"><p id="mText"></p><div class="btns" id="mBtns"></div></div></div>
+
+<script>
+{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- Speicher (IndexedDB mit Ersatz im Arbeitsspeicher) ---------- */
+const mem=new Map(); let dbp=null;
+function db(){ if(dbp) return dbp; dbp=new Promise(res=>{ try{ const r=indexedDB.open('notenpult',1); r.onupgradeneeded=()=>r.result.createObjectStore('kv'); r.onsuccess=()=>res(r.result); r.onerror=()=>res(null);}catch(e){res(null)} }); return dbp; }
+async function get(k){ const d=await db(); if(!d) return mem.get(k); return new Promise(res=>{ try{const q=d.transaction('kv').objectStore('kv').get(k); q.onsuccess=()=>res(q.result); q.onerror=()=>res(mem.get(k));}catch(e){res(mem.get(k))} }); }
+async function put(k,v){ mem.set(k,v); const d=await db(); if(!d) return; return new Promise(res=>{ try{const t=d.transaction('kv','readwrite'); t.objectStore('kv').put(v,k); t.oncomplete=()=>res(); t.onerror=()=>res();}catch(e){res()} }); }
+const ls={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+
+/* ---------- Dialog ---------- */
+function ask(text,btns=[['OK',true]]){ return new Promise(res=>{ $('#mText').textContent=text; $('#mBtns').innerHTML=''; btns.forEach(([l,v,cls])=>{const b=document.createElement('button'); b.textContent=l; if(cls) b.className=cls; b.onclick=()=>{$('#modal').classList.add('hide');res(v)}; $('#mBtns').append(b)}); $('#modal').classList.remove('hide'); }); }
+
+/* ---------- Bildschirme ---------- */
+function show(id){ ['home','ct','pult'].forEach(s=>$('#'+s).classList.toggle('hide',s!==id)); if(id==='home') renderRecent(); }
+$$('[data-home]').forEach(b=>b.onclick=()=>show('home'));
+
+/* ---------- Demo-Lieder (gemeinfreie Texte) ---------- */
+const DEMO=[
+{id:'d1',title:'Großer Gott, wir loben dich',sub:'Tonart G · 3/4',cho:`{title: Großer Gott, wir loben dich}
+{subtitle: Text: Ignaz Franz, 1771 · Melodie: Wien, um 1776}
+{key: G}
+{start_of_verse: Strophe 1}
+[G]Großer Gott, wir [D]loben [G]dich;
+[G]Herr, wir [C]preisen [G]dei[D]ne [G]Stärke.
+[G]Vor dir neigt die [D]Erde [G]sich
+[G]und be[C]wundert [G]dei[D]ne [G]Werke.
+[D]Wie du warst vor [G]aller [D]Zeit,
+[G]so bleibst [C]du in [G]E[D]wig[G]keit.
+{end_of_verse}
+{start_of_verse: Strophe 2}
+[G]Alles, was dich [D]preisen [G]kann,
+[G]Cheru[C]bim und [G]Se[D]ra[G]phinen,
+[G]stimmen dir ein [D]Loblied [G]an;
+[G]alle [C]Engel, [G]die dir [D]die[G]nen,
+[D]rufen dir stets [G]ohne [D]Ruh
+[G]„Heilig, [C]heilig, [G]hei[D]lig“ [G]zu.
+{end_of_verse}`},
+{id:'d2',title:'Lobe den Herren',sub:'Tonart F',cho:`{title: Lobe den Herren}
+{subtitle: Text: Joachim Neander, 1680}
+{key: F}
+{comment: Intro 2 Takte, dann gemeinsam}
+{start_of_verse: Strophe 1}
+[F]Lobe den Herren, den [C]mächtigen [F]König der [C]Ehren;
+[F]meine ge[Dm]liebete [Gm]Seele, das [C]ist mein Be[F]gehren.
+[F]Kommet zu[C]hauf,
+[Dm]Psalter und [Am]Harfe, wacht [Bb]auf,
+[F]lasset den [Bb]Lobgesang [C]hö[F]ren.
+{end_of_verse}
+{start_of_chorus: Zwischenspiel}
+[F] [Bb] [F] [C]  (2x)
+{end_of_chorus}
+{start_of_verse: Strophe 2}
+[F]Lobe den Herren, der [C]alles so [F]herrlich re[C]gieret,
+[F]der dich auf [Dm]Adelers [Gm]Fittichen [C]sicher ge[F]führet,
+[F]der dich er[C]hält,
+[Dm]wie es dir [Am]selber ge[Bb]fällt;
+[F]hast du nicht [Bb]dieses ver[C]spü[F]ret?
+{end_of_verse}`},
+{id:'d3',title:'Amazing Grace',sub:'Key D · 3/4',cho:`{title: Amazing Grace}
+{subtitle: John Newton, 1779}
+{key: D}
+{start_of_verse: Verse 1}
+A[D]mazing grace, how [G]sweet the [D]sound
+that saved a wretch like [A]me.
+I [D]once was lost, but [G]now am [D]found,
+was [Bm]blind, but [A]now I [D]see.
+{end_of_verse}
+{start_of_verse: Verse 2}
+'Twas [D]grace that taught my [G]heart to [D]fear,
+and grace my fears re[A]lieved;
+how [D]precious did that [G]grace ap[D]pear
+the [Bm]hour I [A]first be[D]lieved.
+{end_of_verse}
+{comment: Schluss: letzte Zeile wiederholen, ritardando}`}];
+
+/* ---------- ChordPro ---------- */
+function choHtml(src){
+  const out=[]; let title='',meta=[],sec=null,body=[];
+  const open=(cls,lbl)=>{ sec={cls,lbl,lines:[]}; };
+  const close=()=>{ if(sec){ body.push(`<div class="sec ${sec.cls}">${sec.lbl?`<div class="lbl">${esc(sec.lbl)}</div>`:''}${sec.lines.join('')}</div>`); sec=null; } };
+  const line=html=>{ if(!sec) open('',''); sec.lines.push(html); };
+  for(const raw of src.replace(/\r/g,'').split('\n')){
+    const l=raw.replace(/\s+$/,'');
+    const d=l.match(/^\{\s*([a-z_]+)\s*(?::\s*(.*?))?\s*\}$/i);
+    if(d){ const k=d[1].toLowerCase(), v=d[2]||'';
+      if(k==='title'||k==='t') title=v;
+      else if(['subtitle','st','artist','composer','key','tempo','time','capo','copyright','ccli'].includes(k)) meta.push((k==='key'?'Tonart ':k==='tempo'?'Tempo ':k==='capo'?'Capo ':k==='time'?'Takt ':'')+v);
+      else if(/^(soc|start_of_chorus)$/.test(k)){ close(); open('chorus',v||'Refrain'); }
+      else if(/^(sov|start_of_verse|sob|start_of_bridge|start_of_part)$/.test(k)){ close(); open('',v||(k.includes('b')&&k!=='start_of_verse'?'Bridge':'')); }
+      else if(/^(eoc|end_of_chorus|eov|end_of_verse|eob|end_of_bridge|end_of_part)$/.test(k)) close();
+      else if(/^(c|comment|ci|comment_italic|cb|comment_box|chorus)$/.test(k)) line(`<div class="ln"><span class="cm">${esc(v||'Refrain')}</span></div>`);
+      continue; }
+    if(l.startsWith('#')) continue;
+    if(!l.trim()){ close(); continue; }
+    if(!l.includes('[')){ line(`<div class="ln">${esc(l)}</div>`); continue; }
+    const parts=l.split(/(\[[^\]]*\])/); let html='',ch='';
+    parts.forEach((p,k)=>{ if(/^\[.*\]$/.test(p)){ if(ch) html+=`<span class="seg"><span class="ch">${esc(ch)}</span> </span>`; ch=p.slice(1,-1); }
+      else if(p||ch){ const mid=/\S$/.test(p)&&/^\S/.test(parts.slice(k+1).find(x=>x&&!/^\[/.test(x))||''); html+=`<span class="seg${mid?' mid':''}"><span class="ch">${esc(ch)}&nbsp;</span><span class="ly">${esc(p)||'&nbsp;'}</span></span>`; ch=''; } });
+    if(ch) html+=`<span class="seg"><span class="ch">${esc(ch)}</span> </span>`;
+    line(`<div class="ln">${html}</div>`);
+  }
+  close();
+  return `<h3>${esc(title)}</h3>${meta.length?`<div class="meta">${esc(meta.join(' · '))}</div>`:''}<div class="body">${body.join('')}</div>`;
+}
+
+/* ---------- PDF (pdf.js nur bei Bedarf laden) ---------- */
+let pdfLib=null;
+function loadPdfJs(){ if(pdfLib) return pdfLib; pdfLib=new Promise((res,rej)=>{ const s=document.createElement('script'); s.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+  s.onload=()=>{ const L=window['pdfjs-dist/build/pdf']; L.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; res(L); };
+  s.onerror=()=>{pdfLib=null;rej(new Error('PDF-Anzeige konnte nicht geladen werden (keine Internetverbindung?).'))}; document.head.append(s); }); return pdfLib; }
+
+/* ---------- ChurchTools ---------- */
+const ct={ get base(){return (ls.get('ct.url','')||'').replace(/\/+$/,'')}, get token(){return ls.get('ct.token','')} };
+function normUrl(u){ u=(u||'').trim(); if(!u) return ''; if(!/^https?:\/\//i.test(u)) u='https://'+u; try{ const x=new URL(u); return x.origin; }catch(e){ return ''; } }
+function corsHelp(){ return `Die Verbindung zu ChurchTools wurde vom Browser blockiert.\n\nDas liegt meist an der CORS-Einstellung: Ein Admin muss in ChurchTools unter Systemeinstellungen → Integrationen → Cross-Origin Resource Sharing diese Adresse erlauben:\n${location.origin}`; }
+async function ctFetch(path,{method='GET',body,auth=true,cred=false}={}){
+  const h={Accept:'application/json'}; if(body) h['Content-Type']='application/json'; if(auth&&ct.token) h.Authorization='Login '+ct.token;
+  let r; try{ r=await fetch(ct.base+'/api'+path,{method,headers:h,body:body?JSON.stringify(body):undefined,credentials:cred?'include':'omit'}); }
+  catch(e){ throw new Error(corsHelp()); }
+  let j=null; try{ j=await r.json(); }catch(e){}
+  if(!r.ok){ const m=j&&(j.message||j.translatedMessage||(j.errors&&j.errors[0]&&j.errors[0].message)); const e=new Error((r.status===401||r.status===403?'Keine Berechtigung oder nicht angemeldet. ':'Fehler '+r.status+'. ')+(m||'')); e.status=r.status; throw e; }
+  return j;
+}
+function ctMsg(t,err){ $('#ctMsg').innerHTML=t?`<div class="msg ${err?'err':''}">${esc(t)}</div>`:''; }
+async function ctLogin(){
+  const url=normUrl($('#ctUrl').value); if(!url) return ctMsg('Bitte die Adresse eurer ChurchTools-Seite eintragen.',true);
+  ls.set('ct.url',url); ctMsg('Anmelden …');
+  try{
+    const r=await ctFetch('/login',{method:'POST',auth:false,cred:true,body:{username:$('#ctUser').value.trim(),password:$('#ctPass').value,rememberMe:true}});
+    const pid=r&&r.data&&r.data.personId; if(!pid) throw new Error('Anmeldung fehlgeschlagen.');
+    let tok=null; try{ const t=await ctFetch('/persons/'+pid+'/logintoken',{auth:false,cred:true}); tok=t&&t.data; }catch(e){}
+    $('#ctPass').value='';
+    if(!tok) return ctMsg('Die Anmeldung hat geklappt, aber das iPad hat die Sitzung nicht behalten (Safari blockiert Cookies fremder Seiten).\nBitte stattdessen mit Login-Token verbinden (unten aufklappen).',true);
+    ls.set('ct.token',tok); ctMsg(''); ctOpen();
+  }catch(e){ $('#ctPass').value=''; ctMsg(e.message,true); }
+}
+async function ctTokenConnect(){ const url=normUrl($('#ctUrl').value); if(!url) return ctMsg('Bitte die Adresse eurer ChurchTools-Seite eintragen.',true); const t=$('#ctToken').value.trim(); if(!t) return ctMsg('Bitte Token eintragen.',true); ls.set('ct.url',url); ls.set('ct.token',t); $('#ctToken').value=''; ctOpen(); }
+let evFrom=0;
+function ymd(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+async function ctOpen(){
+  show('ct'); ctMsg(''); $('#ctUrl').value=ct.base;
+  if(!ct.base||!ct.token){ $('#ctSetup').classList.remove('hide'); $('#ctEvents').classList.add('hide'); return; }
+  $('#ctSetup').classList.add('hide'); $('#ctEvents').classList.remove('hide'); $('#ctWho').textContent='Verbinde mit '+ct.base+' …';
+  try{ const w=await ctFetch('/whoami'); const p=w.data||{}; $('#ctWho').textContent=`Angemeldet als ${[p.firstName,p.lastName].filter(Boolean).join(' ')||'Benutzer'} bei ${ct.base.replace(/^https?:\/\//,'')}`; }
+  catch(e){ $('#ctWho').textContent=''; ctMsg(e.message,true); if(e.status===401){ ls.set('ct.token',''); $('#ctSetup').classList.remove('hide'); $('#ctEvents').classList.add('hide'); } return; }
+  loadEvents();
+}
+async function loadEvents(){
+  const a=new Date(); a.setDate(a.getDate()-3+evFrom*28); const b=new Date(a); b.setDate(b.getDate()+31);
+  $('#evList').innerHTML='<p class="hint">Lade Termine …</p>';
+  try{ const r=await ctFetch(`/events?from=${ymd(a)}&to=${ymd(b)}`); const ev=(r.data||[]).sort((x,y)=>String(x.startDate).localeCompare(String(y.startDate)));
+    $('#evList').innerHTML=ev.length?ev.map(e=>{ const d=new Date(e.startDate); return `<button class="row" data-ev="${esc(e.id)}"><span class="when">${esc(d.toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit'}))}<br><small>${esc(d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}))}</small></span><span class="t"><b>${esc(e.name||e.title||'Termin')}</b><small>${esc((e.calendar&&(e.calendar.title||e.calendar.name))||'')}</small></span><span>›</span></button>`; }).join(''):`<p class="hint">Keine Termine zwischen ${a.toLocaleDateString('de-DE')} und ${b.toLocaleDateString('de-DE')}.</p>`;
+    $$('#evList [data-ev]').forEach(b=>b.onclick=()=>loadAgenda(b.dataset.ev, b.querySelector('b').textContent, b.querySelector('.when').textContent));
+  }catch(e){ $('#evList').innerHTML=''; ctMsg(e.message,true); }
+}
+const fileKind=n=>{ n=(n||'').toLowerCase(); if(/\.pdf(\?|$)/.test(n)) return 'pdf'; if(/\.(png|jpe?g|gif|webp)(\?|$)/.test(n)) return 'img'; if(/\.(cho|chopro|chordpro|crd|pro|txt)(\?|$)/.test(n)) return 'cho'; return 'other'; };
+const rank={pdf:0,cho:1,img:2,other:9};
+async function loadAgenda(id,name,when){
+  ctMsg('Lade Ablauf …');
+  try{
+    let ag; try{ ag=await ctFetch(`/events/${id}/agenda`); }catch(e){ if(e.status===404) return ctMsg('Für diesen Termin gibt es noch keinen Ablauf.',true); throw e; }
+    const items=((ag.data&&ag.data.items)||[]).filter(i=>i.song&&i.song.songId).sort((a,b)=>(a.position??0)-(b.position??0));
+    if(!items.length) return ctMsg('Im Ablauf sind keine Lieder eingetragen.',true);
+    const songs=[];
+    for(const [n,it] of items.entries()){
+      ctMsg(`Lade Lied ${n+1} von ${items.length} …`);
+      const s=it.song; let arr=null;
+      try{ const sr=await ctFetch(`/songs/${s.songId}?include[]=arrangements`); const as=(sr.data&&sr.data.arrangements)||[]; arr=as.find(a=>String(a.id)===String(s.arrangementId))||as.find(a=>a.isDefault)||as[0]; }catch(e){}
+      const files=((arr&&arr.files)||[]).map(f=>({name:f.name||f.filename||'Datei',url:f.fileUrl||f.url,kind:fileKind(f.name||f.fileUrl)})).filter(f=>f.url&&f.kind!=='other').sort((a,b)=>rank[a.kind]-rank[b.kind]);
+      songs.push({ink:`ct:${s.songId}:${arr?arr.id:s.arrangementId||''}`,title:s.title||it.title||'Lied',sub:[arr&&arr.name||s.arrangement,(arr&&arr.key)||s.key?'Tonart '+((arr&&arr.key)||s.key):'',(arr&&arr.tempo)||s.bpm?((arr&&arr.tempo)||s.bpm)+' bpm':''].filter(Boolean).join(' · '),files,sel:0});
+    }
+    const set={id:'ct:'+id,title:name,when,src:'ct',songs,saved:Date.now()};
+    ctMsg('Speichere Noten fürs Offline-Spielen …');
+    let miss=0; for(const s of songs) for(const f of s.files.slice(0,1)) { try{ await fileBlob(f); }catch(e){ miss++; } }
+    await saveSet(set); ctMsg(miss?`${miss} Datei(en) konnten nicht geladen werden. Sie werden beim Öffnen erneut versucht.`:'');
+    openSet(set);
+  }catch(e){ ctMsg(e.message,true); }
+}
+async function fileBlob(f){
+  if(f.blobKey){ const b=await get(f.blobKey); if(b) return b; throw new Error('Datei fehlt auf diesem Gerät.'); }
+  const key='file:'+f.url; const c=await get(key); if(c) return c;
+  const url=new URL(f.url,ct.base||location.href).href; let r;
+  try{ r=await fetch(url,{headers:ct.token?{Authorization:'Login '+ct.token}:{},credentials:'omit'}); }
+  catch(e){ const u=new URL(url); if(ct.token) u.searchParams.set('login_token',ct.token); r=await fetch(u.href,{credentials:'omit'}); }
+  if(!r.ok) throw new Error('Datei konnte nicht geladen werden ('+r.status+').');
+  const b=await r.blob(); await put(key,b); return b;
+}
+
+/* ---------- Abläufe speichern ---------- */
+async function saveSet(s){ await put('set:'+s.id,s); const ids=ls.get('sets',[]).filter(x=>x!==s.id); ids.unshift(s.id); ls.set('sets',ids.slice(0,12)); }
+async function renderRecent(){
+  const ids=ls.get('sets',[]); const sets=(await Promise.all(ids.map(i=>get('set:'+i)))).filter(Boolean);
+  $('#recentEmpty').classList.toggle('hide',sets.length>0);
+  $('#recent').innerHTML=sets.map(s=>`<button class="row" data-set="${esc(s.id)}"><span class="when">${esc(s.when||'')}</span><span class="t"><b>${esc(s.title)}</b><small>${s.songs.length} Lieder · ${s.src==='ct'?'ChurchTools':s.src==='demo'?'Beispiel':'Eigene Dateien'}</small></span><span>›</span></button>`).join('');
+  $$('#recent [data-set]').forEach(b=>b.onclick=async()=>openSet(await get('set:'+b.dataset.set)));
+  $('#ctState').textContent=ct.token?'Verbunden mit '+ct.base.replace(/^https?:\/\//,''):'Gottesdienst wählen und Lieder laden';
+}
+
+/* ---------- Pult ---------- */
+const P={set:null,si:0,pi:0,cache:new Map(),draw:false,tool:'pen',color:'#e0262b',pen:false,hist:[]};
+async function openSet(set){ if(!set) return; P.set=set; P.cache.clear(); const pos=ls.get('pos:'+set.id,{si:0,pi:0}); P.si=Math.min(pos.si,set.songs.length-1); P.pi=pos.pi; show('pult'); fillDrawer(); await render(); }
+const song=()=>P.set.songs[P.si];
+async function loadSong(i){
+  if(P.cache.has(i)) return P.cache.get(i);
+  const s=P.set.songs[i]; const p=(async()=>{
+    if(s.cho) return {kind:'cho',n:1,html:choHtml(s.cho)};
+    const f=s.files[s.sel||0]; if(!f) return {kind:'none',n:1};
+    const b=await fileBlob(f);
+    if(f.kind==='pdf'){ const L=await loadPdfJs(); const doc=await L.getDocument({data:new Uint8Array(await b.arrayBuffer())}).promise; return {kind:'pdf',n:doc.numPages,doc}; }
+    if(f.kind==='img') return {kind:'img',n:1,url:URL.createObjectURL(b)};
+    return {kind:'cho',n:1,html:choHtml(await b.text())};
+  })().catch(e=>({kind:'err',n:1,msg:e.message}));
+  P.cache.set(i,p); return p;
+}
+let renderNo=0;
+async function render(){
+  const my=++renderNo; const s=song(); const L=await loadSong(P.si); if(my!==renderNo) return;
+  P.pi=Math.max(0,Math.min(P.pi,L.n-1)); ls.set('pos:'+P.set.id,{si:P.si,pi:P.pi});
+  $('#iTitle').textContent=s.title; $('#iPos').textContent=`Lied ${P.si+1}/${P.set.songs.length}`+(L.n>1?` · Seite ${P.pi+1}/${L.n}`:'')+(s.sub?' · '+s.sub:'');
+  const st=$('#stage'), W=st.clientWidth, H=st.clientHeight, pad=6;
+  let ar=W/H, pg=null;
+  if(L.kind==='pdf'){ pg=await L.doc.getPage(P.pi+1); const v=pg.getViewport({scale:1}); ar=v.width/v.height; }
+  if(L.kind==='img'){ ar=await new Promise(r=>{const im=new Image(); im.onload=()=>r(im.naturalWidth/im.naturalHeight); im.onerror=()=>r(W/H); im.src=L.url;}); }
+  let w=W-2*pad, h=w/ar; if(h>H-2*pad){ h=H-2*pad; w=h*ar; }
+  const el=document.createElement('div'); el.className='page'; Object.assign(el.style,{width:w+'px',height:h+'px',left:(W-w)/2+'px',top:(H-h)/2+'px'});
+  if(L.kind==='pdf'){ const c=document.createElement('canvas'), dpr=Math.min(window.devicePixelRatio||1,3), v=pg.getViewport({scale:w/pg.getViewport({scale:1}).width*dpr}); c.width=v.width; c.height=v.height; el.append(c); await pg.render({canvasContext:c.getContext('2d'),viewport:v}).promise; }
+  else if(L.kind==='img'){ const im=document.createElement('img'); im.src=L.url; el.append(im); }
+  else if(L.kind==='cho'){ const d=document.createElement('div'); d.className='chord'; d.innerHTML=L.html; el.append(d); }
+  else { const d=document.createElement('div'); d.className='chord'; d.innerHTML=`<h3>${esc(s.title)}</h3><div class="meta">${esc(s.sub||'')}</div><div class="body"><p>${L.kind==='err'?esc(L.msg):'Für dieses Lied ist keine Noten-Datei (PDF, Bild oder ChordPro) hinterlegt.'}</p><p>Notizen kannst du trotzdem machen.</p></div>`; el.append(d); }
+  const ink=document.createElement('canvas'); ink.className='ink'; el.append(ink);
+  if(my!==renderNo) return;
+  $$('#stage .page').forEach(x=>x.remove()); st.prepend(el);
+  if(L.kind==='cho'||L.kind==='none'||L.kind==='err'){ fitText(el.querySelector('.chord'),w>h*1.15); el.querySelectorAll('.seg.mid').forEach(x=>x.classList.toggle('hy',x.firstChild.offsetWidth>x.lastChild.offsetWidth+4)); }
+  sizeInk(); await drawInk();
+  const last=P.pi===L.n-1, nx=P.set.songs[P.si+1];
+  $('#next').classList.toggle('hide',!last); $('#next').textContent=nx?'Weiter: '+nx.title:'Ende des Ablaufs';
+  $$('.sg').forEach((b,i)=>b.classList.toggle('cur',i===P.si));
+  if(P.set.songs[P.si+1]) loadSong(P.si+1);
+}
+function fitText(d,wide){ const b=d.querySelector('.body'); const lns=[...d.querySelectorAll('.ln')];
+  const tryFit=(cols,nowrap,minF)=>{ b.style.columnCount=cols; lns.forEach(l=>l.style.whiteSpace=nowrap?'pre':'pre-wrap'); let f=Math.min(34,d.clientWidth/16);
+    const ok=()=>{ d.style.fontSize=f+'px'; if(d.scrollHeight>d.clientHeight+1) return false; if(!nowrap) return true; const cw=(b.clientWidth-(cols-1)*parseFloat(getComputedStyle(b).columnGap||0))/cols; return lns.every(l=>l.scrollWidth<=cw+1); };
+    while(!ok()&&f>minF) f-=1; return ok()?f:0; };
+  const f1=tryFit(1,true,14), f2=wide?tryFit(2,true,14):0;
+  if(f1||f2){ tryFit(f2>f1+1?2:1,true,Math.max(f1,f2)); return; }
+  tryFit(wide?2:1,false,9); }
+
+/* Blättern */
+async function go(dir){
+  const L=await loadSong(P.si);
+  if(dir>0){ if(P.pi<L.n-1) P.pi++; else if(P.si<P.set.songs.length-1){ P.si++; P.pi=0; } else return flash(dir,true); }
+  else { if(P.pi>0) P.pi--; else if(P.si>0){ P.si--; P.pi=(await loadSong(P.si)).n-1; } else return flash(dir,true); }
+  flash(dir); render();
+}
+function flash(dir,end){ const f=$('#flash'); f.style.left=dir>0?'auto':'14px'; f.style.right=dir>0?'14px':'auto'; f.style.background=end?'#ff4d4d55':'#ff7a1a55'; f.style.opacity=1; clearTimeout(f._t); f._t=setTimeout(()=>f.style.opacity=0,220); }
+function jump(i){ P.si=i; P.pi=0; closeDrawer(); render(); }
+
+/* Notizen */
+const inkKey=()=>{ const s=song(); const f=s.files&&s.files[s.sel||0]; return 'ink:'+s.ink+'|'+(f?f.name:'')+'|'+P.pi; };
+let strokes=[], curKey='';
+function sizeInk(){ const c=$('#stage .ink'); if(!c) return; const dpr=window.devicePixelRatio||1; c.width=c.clientWidth*dpr; c.height=c.clientHeight*dpr; }
+async function drawInk(){ curKey=inkKey(); strokes=(await get(curKey))||[]; paint(); }
+function paint(){ const c=$('#stage .ink'); if(!c) return; const g=c.getContext('2d'), W=c.width, H=c.height; g.clearRect(0,0,W,H);
+  for(const s of strokes){ g.save(); g.lineCap='round'; g.lineJoin='round'; g.strokeStyle=s.c; g.lineWidth=s.w*W; if(s.t==='hl'){ g.globalAlpha=.35; g.globalCompositeOperation='multiply'; g.lineCap='butt'; }
+    const p=s.p; g.beginPath(); g.moveTo(p[0][0]*W,p[0][1]*H); if(p.length===1) g.lineTo(p[0][0]*W+.1,p[0][1]*H);
+    for(let i=1;i<p.length-1;i++){ const mx=(p[i][0]+p[i+1][0])/2*W, my=(p[i][1]+p[i+1][1])/2*H; g.quadraticCurveTo(p[i][0]*W,p[i][1]*H,mx,my); }
+    if(p.length>1) g.lineTo(p[p.length-1][0]*W,p[p.length-1][1]*H); g.stroke(); g.restore(); } }
+function saveInk(){ put(curKey,strokes); }
+function pushHist(){ P.hist.push({k:curKey,s:strokes.map(x=>x)}); if(P.hist.length>60) P.hist.shift(); }
+async function undo(){ const h=P.hist.pop(); if(!h) return; if(h.k===curKey){ strokes=h.s; paint(); } await put(h.k,h.s); }
+function setDraw(on){ P.draw=on; $('#bPen').classList.toggle('on',on); $('#tools').classList.toggle('hide',!on); }
+
+/* Eingabe auf der Bühne */
+const st=$('#stage'); let g=null;
+function rel(e){ const c=$('#stage .ink').getBoundingClientRect(); return [(e.clientX-c.left)/c.width,(e.clientY-c.top)/c.height]; }
+st.addEventListener('pointerdown',e=>{
+  if(e.target.closest('#tools')) return;
+  if(e.pointerType==='pen') P.pen=true;
+  const canDraw=e.pointerType==='pen'||(P.draw&&!P.pen);
+  const c=$('#stage .ink'); const r=c&&c.getBoundingClientRect();
+  const inside=r&&e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom;
+  st.setPointerCapture(e.pointerId);
+  if(canDraw&&inside){ pushHist(); const q=rel(e);
+    if(P.tool==='er'){ g={er:true,id:e.pointerId}; erase(q); }
+    else { const s={t:P.tool,c:P.tool==='hl'?'#ffd400':P.color,w:P.tool==='hl'?.022:(e.pointerType==='pen'?.0028:.004),p:[q]}; strokes.push(s); g={s,id:e.pointerId}; paint(); }
+    return; }
+  if(e.pointerType==='touch'&&g&&!g.s&&!g.er&&g.id!==e.pointerId) { g.multi=true; return; }
+  g={x:e.clientX,y:e.clientY,t:Date.now(),id:e.pointerId};
+});
+function erase(q){ const n=strokes.length; strokes=strokes.filter(s=>!s.p.some(p=>Math.hypot(p[0]-q[0],p[1]-q[1])<.02)); if(strokes.length!==n) paint(); }
+st.addEventListener('pointermove',e=>{ if(!g||g.id!==e.pointerId) return; if(g.s){ const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e]; for(const ev of evs) g.s.p.push(rel(ev).map(v=>Math.round(v*10000)/10000)); paint(); } else if(g.er) erase(rel(e)); });
+function up(e){ if(!g||g.id!==e.pointerId) return; const G=g; g=null;
+  if(G.s||G.er){ saveInk(); return; }
+  if(G.multi) return;
+  const dx=e.clientX-G.x, dy=e.clientY-G.y, dt=Date.now()-G.t;
+  if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.3) return go(dx<0?1:-1);
+  if(Math.abs(dy)>60&&Math.abs(dy)>Math.abs(dx)*1.3) return go(dy<0?1:-1);
+  if(Math.hypot(dx,dy)<14&&dt<600){ const r=st.getBoundingClientRect(), x=(e.clientX-r.left)/r.width;
+    if(x<.34) go(-1); else if(x>.66) go(1); else $('#pult').classList.toggle('full'); }
+}
+st.addEventListener('pointerup',up); st.addEventListener('pointercancel',e=>{ if(g&&g.id===e.pointerId){ if(g.s||g.er) saveInk(); g=null; } });
+document.addEventListener('gesturestart',e=>e.preventDefault());
+
+/* Tastatur und Bluetooth-Fußpedal (senden Pfeil- oder Bild-Tasten) */
+document.addEventListener('keydown',e=>{
+  if($('#pult').classList.contains('hide')||e.target.matches('input,select')) return;
+  const k=e.key;
+  if(['ArrowRight','ArrowDown','PageDown',' ','Enter'].includes(k)){ e.preventDefault(); go(1); }
+  else if(['ArrowLeft','ArrowUp','PageUp','Backspace'].includes(k)){ e.preventDefault(); go(-1); }
+  else if(k==='Escape'){ setDraw(false); closeDrawer(); }
+});
+
+/* Leiste, Werkzeuge, Schublade */
+$('#bHome').onclick=()=>{ setDraw(false); show('home'); };
+$('#bPen').onclick=()=>setDraw(!P.draw);
+$('#tDone').onclick=()=>setDraw(false);
+$('#bFull').onclick=()=>$('#pult').classList.toggle('full');
+$$('#tools [data-tool]').forEach(b=>b.onclick=()=>{ P.tool=b.dataset.tool; $$('#tools [data-tool]').forEach(x=>x.classList.toggle('on',x===b)); });
+$$('#tools [data-c]').forEach(b=>b.onclick=()=>{ P.color=b.dataset.c; if(P.tool!=='pen'){P.tool='pen'; $$('#tools [data-tool]').forEach(x=>x.classList.toggle('on',x.dataset.tool==='pen'));} $$('#tools [data-c]').forEach(x=>x.classList.toggle('on',x===b)); });
+$('#tUndo').onclick=undo;
+$('#tClear').onclick=async()=>{ if(!strokes.length) return; if(await ask('Alle Notizen auf dieser Seite löschen?',[['Abbrechen',false],['Löschen',true,'pri']])){ pushHist(); strokes=[]; paint(); saveInk(); } };
+function openDrawer(){ $('#drawer').classList.add('open'); $('#scrim').classList.remove('hide'); }
+function closeDrawer(){ $('#drawer').classList.remove('open'); $('#scrim').classList.add('hide'); }
+$('#bList').onclick=openDrawer; $('#dClose').onclick=closeDrawer; $('#scrim').onclick=closeDrawer;
+function fillDrawer(){ const s=P.set; $('#dTitle').textContent=s.title; $('#dSub').textContent=(s.when?s.when+' · ':'')+s.songs.length+' Lieder';
+  $('#dReload').classList.toggle('hide',s.src!=='ct');
+  $('#dlist').innerHTML=s.songs.map((x,i)=>`<div class="sg" data-i="${i}" role="button" tabindex="0"><span class="n">${i+1}</span><span style="flex:1"><b>${esc(x.title)}</b><small>${esc(x.sub||'')}${!x.cho&&!(x.files||[]).length?' · keine Noten-Datei':''}</small>${(x.files||[]).length>1?`<select data-f="${i}" aria-label="Datei wählen">${x.files.map((f,j)=>`<option value="${j}" ${j===(x.sel||0)?'selected':''}>${esc(f.name)}</option>`).join('')}</select>`:''}</span></div>`).join('');
+  $$('#dlist .sg').forEach(b=>b.onclick=e=>{ if(e.target.closest('select')) return; jump(+b.dataset.i); });
+  $$('#dlist select').forEach(sel=>sel.onchange=async()=>{ const i=+sel.dataset.f; s.songs[i].sel=+sel.value; P.cache.delete(i); await saveSet(s); if(i===P.si) render(); });
+}
+$('#dReload').onclick=async()=>{ closeDrawer(); const id=P.set.id.slice(3); for(const s of P.set.songs) for(const f of s.files||[]) await put('file:'+f.url,undefined); show('ct'); loadAgenda(id,P.set.title,P.set.when); };
+let rt; addEventListener('resize',()=>{ clearTimeout(rt); rt=setTimeout(()=>{ if(!$('#pult').classList.contains('hide')) render(); },150); });
+
+/* Start-Buttons */
+$('#goDemo').onclick=async()=>{ const set={id:'demo',title:'Beispiel-Gottesdienst',when:'Demo',src:'demo',songs:DEMO.map(d=>({ink:'demo:'+d.id,title:d.title,sub:d.sub,cho:d.cho,files:[]})),saved:Date.now()}; await saveSet(set); openSet(set); };
+let framed=false; try{ framed=window.top!==window.self; }catch(e){ framed=true; }
+$('#goCt').onclick=()=>framed?ask('In dieser Vorschau kann die App nicht mit ChurchTools sprechen (aus Sicherheitsgründen gesperrt).\n\nProbier hier den Beispiel-Ablauf oder eigene PDFs aus. Sobald die App unter einer eigenen Adresse läuft, funktioniert ChurchTools.'):ctOpen();
+$('#ctLogin').onclick=ctLogin; $('#ctTokenBtn').onclick=ctTokenConnect;
+$('#ctPass').addEventListener('keydown',e=>{ if(e.key==='Enter') ctLogin(); });
+$('#ctPrev').onclick=()=>{ evFrom--; loadEvents(); }; $('#ctNext').onclick=()=>{ evFrom++; loadEvents(); };
+$('#ctLogout').onclick=()=>{ ls.set('ct.token',''); ctOpen(); };
+$('#goLocal').onclick=()=>$('#fileIn').click();
+$('#fileIn').onchange=async e=>{ const fs=[...e.target.files].sort((a,b)=>a.name.localeCompare(b.name,'de',{numeric:true})); if(!fs.length) return; const id='local:'+Date.now(); const songs=[];
+  for(const f of fs){ const k='blob:'+id+':'+f.name; await put(k,f); const kind=fileKind(f.name)!=='other'?fileKind(f.name):(f.type==='application/pdf'?'pdf':f.type.startsWith('image/')?'img':'cho');
+    songs.push({ink:'local:'+f.name,title:f.name.replace(/\.[^.]+$/,'').replace(/^\d+[\s._-]+/,''),sub:'',files:[{name:f.name,kind,blobKey:k}],sel:0}); }
+  const d=new Date(); const set={id,title:'Eigene Dateien',when:d.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'}),src:'local',songs,saved:Date.now()}; await saveSet(set); e.target.value=''; openSet(set); };
+
+try{ if('serviceWorker' in navigator && location.protocol==='https:') navigator.serviceWorker.register('sw.js').catch(()=>{}); }catch(e){}
+renderRecent();
+}
+</script>
+</body>
+</html>
