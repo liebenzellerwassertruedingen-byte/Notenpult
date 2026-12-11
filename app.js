@@ -123,12 +123,13 @@ async function setToken(t){ TOKEN=t||''; if(!TOKEN){ await put('sec:token',null)
 async function loadToken(){ try{ const old=localStorage.getItem('ct.token'); if(old){ localStorage.removeItem('ct.token'); const t=JSON.parse(old); if(t) await setToken(t); return; } }catch(e){}
   try{ const r=await get('sec:token'); if(r&&r.data){ TOKEN=new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:r.iv},await secKey(),r.data)); } }catch(e){ TOKEN=''; } }
 function normUrl(u){ u=(u||'').trim(); if(!u) return ''; if(!/^[a-z]+:\/\//i.test(u)) u='https://'+u; try{ const x=new URL(u); if(x.protocol!=='https:'&&!/^(localhost|127\.0\.0\.1)$/.test(x.hostname)) return ''; return x.origin; }catch(e){ return ''; } }
-function corsHelp(){ return `Die Verbindung zu ChurchTools wurde vom Browser blockiert.\n\nDas liegt meist an der CORS-Einstellung: Ein Admin muss in ChurchTools unter Systemeinstellungen → Integrationen → Cross-Origin Resource Sharing diese Adresse erlauben:\n${location.origin}`; }
+function corsHelp(){ return `ChurchTools ist erreichbar, erlaubt dieser App aber noch keinen Zugriff.\n\nEin ChurchTools-Admin muss einmalig unter Systemeinstellungen → Integrationen → Cross-Origin Resource Sharing diese Adresse eintragen:\n${location.origin}\n\nDanach funktioniert die Anmeldung mit dem Login-Token.`; }
 async function ctFetch(path,{method='GET',body,auth=true,cred=false}={}){
   if(!ct.base) throw new Error('Keine ChurchTools-Adresse eingetragen.');
   const h={Accept:'application/json'}; if(body) h['Content-Type']='application/json'; if(auth&&ct.token) h.Authorization='Login '+ct.token;
   let r; try{ r=await fetch(ct.base+'/api'+path,{method,headers:h,body:body?JSON.stringify(body):undefined,credentials:cred?'include':'omit',referrerPolicy:'no-referrer',cache:'no-store'}); }
-  catch(e){ throw new Error(corsHelp()); }
+  catch(e){ let reach=false; try{ await fetch(ct.base+'/api/info',{mode:'no-cors',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'}); reach=true; }catch(e2){}
+    throw new Error(reach?corsHelp():`Die Adresse ${ct.base} ist nicht erreichbar.\n\nBitte prüfe, ob die Adresse stimmt (so wie in der Adresszeile, wenn du ChurchTools im Browser öffnest, z. B. https://eure-gemeinde.church.tools) und ob das iPad Internet hat.`); }
   let j=null; try{ j=await r.json(); }catch(e){}
   if(!r.ok){ const m=j&&(j.message||j.translatedMessage||(j.errors&&j.errors[0]&&j.errors[0].message)); const e=new Error((r.status===401||r.status===403?'Keine Berechtigung oder nicht angemeldet. ':'Fehler '+r.status+'. ')+(m||'')); e.status=r.status; throw e; }
   return j;
