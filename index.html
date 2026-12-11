@@ -69,7 +69,11 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
 .page{position:absolute;background:var(--paper);box-shadow:0 4px 30px #0008;overflow:hidden}
 .page>canvas,.page>img,.page>.chord{position:absolute;inset:0;width:100%;height:100%}
 .page>img{object-fit:contain}
-.page canvas.ink{z-index:2}
+.page canvas.ink{z-index:2}.page canvas.live{z-index:3;pointer-events:none}
+.page>.txt{position:absolute;inset:0;z-index:4;pointer-events:none}
+.tn{position:absolute;max-width:70%;white-space:pre-wrap;font-weight:700;line-height:1.2;background:#fff6c2;border-radius:4px;padding:.1em .3em;box-shadow:0 1px 3px #0003;font-family:system-ui,-apple-system,sans-serif}
+#stage.textmode .tn{pointer-events:auto;outline:1px dashed #ff7a1a}
+.tn.edit{pointer-events:auto;min-width:6em;min-height:1.3em;outline:2px solid #ff7a1a;-webkit-user-select:text;user-select:text;cursor:text}
 .chord{color:#16181c;padding:3.5% 4%;overflow:hidden;font-family:system-ui,sans-serif}
 .chord h3{margin:0;font-size:1.5em;line-height:1.1}
 .chord .meta{color:#666;font-size:.8em;margin-bottom:.6em}
@@ -162,6 +166,7 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
     <div id="tools" class="hide">
       <button class="tb on" data-tool="pen">Stift</button>
       <button class="tb" data-tool="hl">Marker</button>
+      <button class="tb" data-tool="text">Text</button>
       <button class="tb" data-tool="er">Radierer</button>
       <button class="sw on" data-c="#e0262b" style="background:#e0262b" aria-label="Rot"></button>
       <button class="sw" data-c="#1d5fd6" style="background:#1d5fd6" aria-label="Blau"></button>
